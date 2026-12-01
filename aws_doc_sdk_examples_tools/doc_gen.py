@@ -334,8 +334,14 @@ class DocGen:
             if service_id is None:
                 # TODO Log and find which tributaries this effects, as it was supposed to be caught by validations.
                 service_id = id_service
+            # YAML can load an action key as a number or bool. Strings come first
+            # and the rest compare as text, so min() never compares mixed types.
             action = (
-                next((k for k in example.services.get(service_id, [])), None)
+                min(
+                    example.services.get(service_id, []),
+                    key=lambda k: (not isinstance(k, str), str(k)),
+                    default=None,
+                )
                 or safe_split_id(example.id)[1]
             )
             if action is None:

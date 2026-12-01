@@ -8,6 +8,8 @@ Test for that parts of DocGen that aren't file I/O.
 import pytest
 from pathlib import Path
 import json
+from datetime import date
+from typing import Iterator, List, Optional, Set
 
 from .categories import Category, TitleInfo
 from .doc_gen import DocGen, DocGenEncoder
@@ -22,6 +24,7 @@ from .sdks import Sdk, SdkVersion
 from .services import Service, ServiceExpanded
 from .snippets import Snippet
 from .fs import PathFs
+from .yaml_mapper import parse_services
 
 SHARED_FS = PathFs()
 
@@ -304,6 +307,103 @@ def test_fill_fields(sample_doc_gen: DocGen):
     assert example.title == "<code>PutObject</code>"
     assert example.title_abbrev == "ExcerptPartsUsage"
     assert example.synopsis == "&S3; PutObject"
+
+
+S3_API_ACTIONS = [
+    "PutObject",
+    "GetObject",
+    "ListObjects",
+    "HeadObject",
+    "DeleteBucket",
+    "CreateBucket",
+]
+
+
+class OrderedSet(set):
+    """A set that iterates in the order of a given list."""
+
+    def __init__(self, order: List[str]):
+        super().__init__(order)
+        self.order = order
+
+    def __iter__(self) -> Iterator[str]:
+        return iter(self.order)
+
+
+def fill_s3_api_fields(actions: Set[str]) -> List[Optional[str]]:
+    doc_gen = DocGen(
+        root=Path("/test/root"),
+        errors=MetadataErrors(),
+        services={
+            "s3": Service(
+                long="&S3long;",
+                short="&S3;",
+                sort="Amazon S3",
+                version="2006-03-01",
+                sdk_id="S3",
+            )
+        },
+        examples={
+            "s3_Api": Example(
+                "s3_Api",
+                file=Path("s3_metadata.yaml"),
+                languages={},
+                services={"s3": actions},
+            )
+        },
+        categories={
+            "Actions": Category(
+                "Actions",
+                "Actions",
+                overrides=TitleInfo(
+                    title="Use <code>{{.Action}}</code>",
+                    title_abbrev="<code>{{.Action}}</code>",
+                    synopsis="use <code>{{.Action}}</code>.",
+                ),
+            )
+        },
+    )
+    doc_gen.fill_missing_fields()
+    example = doc_gen.examples["s3_Api"]
+    return [example.title, example.title_abbrev, example.synopsis]
+
+
+# An order that starts with CreateBucket would pass with the first-iterated action too.
+@pytest.mark.parametrize(
+    "first",
+    [action for action in S3_API_ACTIONS if action != "CreateBucket"],
+    ids=lambda first: f"{first}-first",
+)
+def test_fill_fields_same_for_any_action_order(first: str):
+    start = S3_API_ACTIONS.index(first)
+    order = S3_API_ACTIONS[start:] + S3_API_ACTIONS[:start]
+    assert fill_s3_api_fields(OrderedSet(order)) == [
+        "Use <code>CreateBucket</code>",
+        "<code>CreateBucket</code>",
+        "use <code>CreateBucket</code>.",
+    ]
+
+
+@pytest.mark.parametrize(
+    "key",
+    [200, 1.5, True, None, date(2020, 1, 1)],
+    ids=["int-key", "float-key", "bool-key", "null-key", "date-key"],
+)
+def test_fill_fields_with_non_string_action_key(key: object):
+    services = parse_services({"s3": {"PutObject": None, key: None}}, MetadataErrors())
+    assert fill_s3_api_fields(services["s3"]) == [
+        "Use <code>PutObject</code>",
+        "<code>PutObject</code>",
+        "use <code>PutObject</code>.",
+    ]
+
+
+def test_fill_fields_without_actions_uses_id_action():
+    assert fill_s3_api_fields(set()) == [
+        "Use <code>Api</code>",
+        "<code>Api</code>",
+        "use <code>Api</code>.",
+    ]
 
 
 def test_language_not_in_sdks():
