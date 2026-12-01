@@ -190,27 +190,26 @@ class Example:
 
     def fill_display_fields(self, categories: Dict[str, Category], service, action):
         category = self.choose_category(categories)
-        if category:
-            self.title = category.evaluate(
-                self.title, lambda x: x.title, service, action
-            )
-            self.title_abbrev = category.evaluate(
-                self.title_abbrev, lambda x: x.title_abbrev, service, action
-            )
-            self.synopsis = category.evaluate(
-                self.synopsis, lambda x: x.synopsis, service, action
-            )
+        self.title = category.evaluate(self.title, lambda x: x.title, service, action)
+        self.title_abbrev = category.evaluate(
+            self.title_abbrev, lambda x: x.title_abbrev, service, action
+        )
+        self.synopsis = category.evaluate(
+            self.synopsis, lambda x: x.synopsis, service, action
+        )
 
-    def choose_category(self, categories: Dict[str, Category]) -> Optional[Category]:
-        """Find a category for an example. This logic is taken from directories and zexii.
+    def choose_category(self, categories: Dict[str, Category]) -> Category:
+        """Find a category for an example. This logic is taken from directories and Zexi.
 
-        Original Zexii code at https://code.amazon.com/packages/GoAmzn-AWSDocsCodeExampleDocBuilder/blobs/1321fffadd8ff02e6acbae4a1f42b81006cdfa72/--/zexi/zonbook/category.go#L31-L50.
+        Follows Zexi zonbook/category.go CategorizeExample (commit 74ad18a).
         """
-        if self.category in categories:
-            return categories[self.category]
-        if len(self.services) == 1:
-            return categories["Actions"]
-        return categories["Scenarios"]
+        category = self.category or ""
+        # yaml_mapper records an empty YAML category as "Api" or "Scenarios".
+        if category in ("", "Api"):
+            category = "Actions" if len(self.services) == 1 else "Scenarios"
+        # A category not in the config has no templates, so the example keeps
+        # its YAML title, title_abbrev and synopsis.
+        return categories.get(category) or Category(category, category)
 
     def merge(self, other: Example, errors: MetadataErrors):
         """Combine `other` Example into self example.

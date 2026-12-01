@@ -1257,6 +1257,18 @@ def test_unknown_category_is_checked():
     assert validate_titles(example) == [missing_title_fields("title_abbrev, synopsis")]
 
 
+@pytest.mark.parametrize(
+    "titles,fields",
+    [
+        ({}, "title, title_abbrev, synopsis"),
+        ({"title": "A title"}, "title_abbrev, synopsis"),
+    ],
+)
+def test_unknown_category_with_one_service_is_checked(titles, fields):
+    example = title_example(category="Custom", services={"svc": {"Thing"}}, **titles)
+    assert validate_titles(example) == [missing_title_fields(fields)]
+
+
 def test_missing_title_fields_without_categories():
     assert validate_titles(title_example(), categories={}) == [
         missing_title_fields("title, title_abbrev, synopsis")
